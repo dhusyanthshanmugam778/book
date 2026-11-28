@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BookMart — Independent Book Store & Digital Library</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+          },
+          colors: {
+            parchment: '#FAF7F2',
+            paper: '#FFFFFF',
+            ink: '#1C1917',
+            muted: '#57534E',
+            forest: '#1B4332',
+            forestHover: '#143225',
+            terracotta: '#B45309',
+            sand: '#E7E0D4',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FAF7F2;
+      color: #1C1917;
+    }
+    .book-spine {
+      box-shadow: inset 10px 0 18px rgba(0, 0, 0, 0.25), 0 12px 24px -8px rgba(28, 25, 23, 0.2);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-forest selection:text-white">
+
+  <!-- Owner Active Session Ribbon (Hidden until verified) -->
+  <div id="ownerRibbon" class="hidden bg-forest text-white text-xs sm:text-sm py-2.5 px-4 border-b border-emerald-900">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="font-semibold">Owner Session Active</span>
+        <span class="hidden md:inline text-emerald-200">|</span>
+        <span class="hidden md:inline text-emerald-100 font-mono text-xs" id="ribbonEncryptedBadge">AES-256 Vault Locked</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openOwnerPortal('upload')" class="bg-white text-forest hover:bg-emerald-50 font-semibold px-3 py-1 rounded-md text-xs transition">
+          + Upload Book
+        </button>
+        <button onclick="openOwnerPortal('inbox')" class="bg-emerald-800 hover:bg-emerald-700 text-white font-medium px-3 py-1 rounded-md text-xs transition flex items-center gap-1.5">
+          <span>Permission Inbox</span>
+          <span id="ribbonPendingBadge" class="bg-amber-400 text-ink font-bold px-1.5 py-0.2 rounded-full text-[10px]">0</span>
+        </button>
+        <button onclick="logoutOwner()" class="text-emerald-200 hover:text-white px-2 py-1 text-xs underline">
+          Lock Session
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-parchment/95 backdrop-blur-md border-b border-sand">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3.5 flex items-center justify-between gap-4">
+      <!-- Brand -->
+      <a href="#" onclick="resetFilters(event)" class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-lg bg-forest text-white flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <div>
+          <span class="font-serif text-xl sm:text-2xl font-bold tracking-tight text-ink">BookMart</span>
+          <span class="hidden sm:block text-[10px] uppercase tracking-widest text-muted -mt-1">Curated Digital & Print Shelf</span>
+        </div>
+      </a>
+
+      <!-- Search -->
+      <div class="hidden md:flex flex-1 max-w-md relative">
+        <input
+          type="text"
+          id="searchInput"
+          oninput="handleSearch(this.value)"
+          placeholder="Search title, author, or genre..."
+          class="w-full bg-white border border-sand rounded-full pl-10 pr-4 py-2 text-sm text-ink placeholder-stone-400 focus:outline-none focus:border-forest transition"
+        />
+        <svg class="w-4 h-4 text-stone-400 absolute left-3.5 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+        </svg>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Request Upload Permission (Public Visitors) -->
+        <button
+          onclick="openPermissionRequestModal()"
+          class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-ink bg-white hover:bg-stone-100 border border-sand px-3 py-2 rounded-lg transition"
+          title="Request Owner Permission to Publish a Book"
+        >
+          <svg class="w-3.5 h-3.5 text-terracotta" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+          <span>Request Upload</span>
+        </button>
+
+        <!-- My Library -->
+        <button
+          onclick="openDrawer('library')"
+          class="relative inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-ink hover:text-forest px-2.5 py-2 rounded-lg transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+          </svg>
+          <span class="hidden sm:inline">My Library</span>
+          <span id="libraryCountBadge" class="bg-stone-200 text-ink text-[11px] font-semibold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+
+        <!-- Book Bag -->
+        <button
+          onclick="openDrawer('bag')"
+          class="relative inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-ink hover:text-forest px-2.5 py-2 rounded-lg transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+          </svg>
+          <span class="hidden sm:inline">Bag</span>
+          <span id="bagCountBadge" class="bg-terracotta text-white text-[11px] font-semibold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+
+        <!-- Owner Access Button -->
+        <button
+          onclick="handleOwnerButtonClick()"
+          id="headerOwnerBtn"
+          class="inline-flex items-center gap-1.5 text-xs font-semibold bg-forest hover:bg-forestHover text-white px-3.5 py-2 rounded-lg shadow-sm transition"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span id="headerOwnerBtnLabel">Owner</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Search -->
+    <div class="md:hidden px-4 pb-3">
+      <input
+        type="text"
+        id="mobileSearchInput"
+        oninput="handleSearch(this.value)"
+        placeholder="Search books, authors..."
+        class="w-full bg-white border border-sand rounded-lg px-3.5 py-2 text-sm text-ink placeholder-stone-400 focus:outline-none focus:border-forest"
+      />
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    <!-- Dynamic Hero Banner -->
+    <section id="heroSection" class="mb-10"></section>
+
+    <!-- Filter & Pricing Tabs -->
+    <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-sand mb-8">
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="pricingFilterTabs">
+        <button onclick="setPricingFilter('all')" data-filter="all" class="filter-tab active px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-ink text-white transition shrink-0">
+          All Books
+        </button>
+        <button onclick="setPricingFilter('free')" data-filter="free" class="filter-tab px-4 py-2 rounded-full text-xs sm:text-sm font-medium bg-white text-ink border border-sand hover:border-forest transition shrink-0">
+          Free ($0)
+        </button>
+        <button onclick="setPricingFilter('wish')" data-filter="wish" class="filter-tab px-4 py-2 rounded-full text-xs sm:text-sm font-medium bg-white text-ink border border-sand hover:border-forest transition shrink-0">
+          User's Wish (Free or Paid)
+        </button>
+        <button onclick="setPricingFilter('paid')" data-filter="paid" class="filter-tab px-4 py-2 rounded-full text-xs sm:text-sm font-medium bg-white text-ink border border-sand hover:border-forest transition shrink-0">
+          Fixed Price
+        </button>
+      </div>
+
+      <div class="flex items-center gap-3 self-end sm:self-auto">
+        <span id="catalogCountText" class="text-xs text-muted">0 books</span>
+        <select id="genreSelect" onchange="setGenreFilter(this.value)" class="bg-white border border-sand rounded-lg px-3 py-1.5 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest">
+          <option value="all">All Genres</option>
+          <option value="Fiction">Fiction</option>
+          <option value="Technology">Technology</option>
+          <option value="Science">Science</option>
+          <option value="History">History</option>
+          <option value="Self-Growth">Self-Growth</option>
+          <option value="Literature">Literature</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Book Grid / Empty Shelf State -->
+    <section id="booksContainer"></section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-sand bg-white mt-16">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted">
+      <div class="flex items-center gap-2">
+        <span class="font-serif font-bold text-base text-ink">BookMart</span>
+        <span>•</span>
+        <span>Owner-Curated Bookstore • Free, Paid & User's Wish Editions</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <button onclick="openPermissionRequestModal()" class="hover:text-forest underline">Request Permission to Upload</button>
+        <span>•</span>
+        <span class="inline-flex items-center gap-1 text-emerald-800 font-medium">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          Owner Identity AES-256 Encrypted & Hidden
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL 1: OWNER AUTH & ENCRYPTED EMAIL VAULT ==================== -->
+  <div id="ownerAuthModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full border border-sand shadow-2xl overflow-hidden">
+      <div class="p-6 border-b border-sand flex items-center justify-between bg-parchment">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-forest text-white flex items-center justify-center">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-serif text-lg font-bold text-ink" id="authModalTitle">Owner Encrypted Vault</h3>
+            <p class="text-[11px] text-muted">AES-GCM 256-bit Protected • Never Shown Publicly</p>
+          </div>
+        </div>
+        <button onclick="closeModal('ownerAuthModal')" class="text-stone-400 hover:text-ink p-1">✕</button>
+      </div>
+
+      <div class="p-6">
+        <!-- Step A: First-Time Owner Email Vault Setup -->
+        <form id="vaultSetupForm" onsubmit="handleVaultSetup(event)" class="hidden space-y-4">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-950 space-y-1">
+            <p class="font-semibold">Zero-Exposure Email Privacy</p>
+            <p>Your owner email ID will be encrypted with AES-GCM 256-bit and will never appear anywhere on the public website. All upload permission requests and sign-in OTPs will be routed privately to your inbox.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Your Private Owner Email ID *</label>
+            <input type="email" id="setupOwnerEmail" required placeholder="you@example.com" class="w-full border border-sand rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-forest" />
+          </div>
+
+          <div class="border-t border-sand pt-3">
+            <label class="block text-xs font-semibold text-ink mb-1">
+              Optional: Web3Forms Access Key (for Direct Real Email Inbox Delivery)
+            </label>
+            <input type="text" id="setupWeb3Key" placeholder="e.g. a1b2c3d4-xxxx-xxxx-xxxx-xxxxxxxxxxxx" class="w-full border border-sand rounded-lg px-3.5 py-2 text-xs font-mono focus:outline-none focus:border-forest" />
+            <p class="text-[11px] text-muted mt-1">
+              Get a free key at <a href="https://web3forms.com" target="_blank" class="text-forest underline">web3forms.com</a> to forward permission requests & OTPs straight to your real email inbox. If left blank, built-in secure inbox delivery is used.
+            </p>
+          </div>
+
+          <button type="submit" class="w-full bg-forest hover:bg-forestHover text-white font-semibold py-2.5 rounded-lg text-sm transition">
+            Encrypt & Lock Owner Email Vault
+          </button>
+        </form>
+
+        <!-- Step B: Request 6-Digit Email OTP -->
+        <form id="otpRequestForm" onsubmit="handleSendOwnerOtp(event)" class="hidden space-y-4">
+          <p class="text-xs text-muted leading-relaxed">
+            Enter your registered Owner Email ID to verify ownership. A 6-digit One-Time Verification Code will be dispatched to your private email inbox.
+          </p>
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Verify Owner Email ID</label>
+            <input type="email" id="loginOwnerEmail" required placeholder="Enter your registered owner email" class="w-full border border-sand rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-forest" />
+          </div>
+          <p id="loginEmailError" class="hidden text-xs text-red-600 font-medium"></p>
+          <button type="submit" class="w-full bg-forest hover:bg-forestHover text-white font-semibold py-2.5 rounded-lg text-sm transition">
+            Send 6-Digit Code to My Inbox
+          </button>
+        </form>
+
+        <!-- Step C: Verify 6-Digit OTP -->
+        <form id="otpVerifyForm" onsubmit="handleVerifyOwnerOtp(event)" class="hidden space-y-4">
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-950">
+            <p class="font-semibold">Verification Code Dispatched</p>
+            <p id="otpDeliveryNotice" class="mt-0.5">Check your email inbox for your 6-digit login code.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Enter 6-Digit Verification Code</label>
+            <input type="text" id="otpCodeInput" maxlength="6" pattern="[0-9]{6}" required placeholder="000000" class="w-full text-center tracking-[0.5em] font-mono text-lg font-bold border border-sand rounded-lg px-3.5 py-2.5 focus:outline-none focus:border-forest" />
+          </div>
+          <p id="otpVerifyError" class="hidden text-xs text-red-600 font-medium"></p>
+
+          <div class="flex gap-2">
+            <button type="button" onclick="showOtpRequestStep()" class="w-1/3 border border-sand text-ink hover:bg-stone-50 font-medium py-2.5 rounded-lg text-xs">
+              Back
+            </button>
+            <button type="submit" class="w-2/3 bg-forest hover:bg-forestHover text-white font-semibold py-2.5 rounded-lg text-sm transition">
+              Unlock Owner Portal
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: OWNER PORTAL (UPLOAD, INBOX, VAULT SETTINGS) ==================== -->
+  <div id="ownerPortalModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col border border-sand shadow-2xl overflow-hidden">
+      <!-- Portal Header -->
+      <div class="px-6 py-4 bg-forest text-white flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="font-serif text-xl font-bold">Owner Control Center</h3>
+          <p class="text-xs text-emerald-200">Only you can upload books or grant permission to external requests</p>
+        </div>
+        <button onclick="closeModal('ownerPortalModal')" class="text-emerald-200 hover:text-white text-lg p-1">✕</button>
+      </div>
+
+      <!-- Portal Navigation Tabs -->
+      <div class="flex border-b border-sand bg-parchment px-6 shrink-0 overflow-x-auto">
+        <button onclick="switchPortalTab('upload')" id="tabBtn-upload" class="portal-tab py-3 px-4 text-xs sm:text-sm font-semibold border-b-2 border-forest text-forest">
+          + Upload Book
+        </button>
+        <button onclick="switchPortalTab('inbox')" id="tabBtn-inbox" class="portal-tab py-3 px-4 text-xs sm:text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink flex items-center gap-1.5">
+          <span>Email & Permission Inbox</span>
+          <span id="portalInboxCount" class="bg-terracotta text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button onclick="switchPortalTab('catalog')" id="tabBtn-catalog" class="portal-tab py-3 px-4 text-xs sm:text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink">
+          Manage Shelf (<span id="portalShelfCount">0</span>)
+        </button>
+        <button onclick="switchPortalTab('security')" id="tabBtn-security" class="portal-tab py-3 px-4 text-xs sm:text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink">
+          Encrypted Vault
+        </button>
+      </div>
+
+      <!-- Portal Body -->
+      <div class="p-6 overflow-y-auto flex-1">
+        <!-- TAB 1: UPLOAD BOOK -->
+        <form id="ownerUploadForm" onsubmit="handleOwnerUploadBook(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1">Book Title *</label>
+              <input type="text" id="bookTitle" required placeholder="e.g. The Art of Clean Systems" class="w-full border border-sand rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-forest" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1">Author Name *</label>
+              <input type="text" id="bookAuthor" required placeholder="e.g. Dhusyanth S" class="w-full border border-sand rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-forest" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1">Genre *</label>
+              <select id="bookGenre" class="w-full border border-sand rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-forest">
+                <option value="Technology">Technology</option>
+                <option value="Fiction">Fiction</option>
+                <option value="Science">Science</option>
+                <option value="History">History</option>
+                <option value="Self-Growth">Self-Growth</option>
+                <option value="Literature">Literature</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1">Pricing Model *</label>
+              <select id="bookPricingType" onchange="togglePriceInput()" class="w-full border border-sand rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-forest">
+                <option value="wish">User's Wish (Free or Custom $)</option>
+                <option value="free">Completely Free ($0.00)</option>
+                <option value="paid">Fixed Price ($)</option>
+              </select>
+            </div>
+            <div id="priceFieldWrapper">
+              <label class="block text-xs font-semibold text-ink mb-1" id="priceFieldLabel">Suggested Price ($)</label>
+              <input type="number" id="bookPrice" min="0" step="0.01" value="9.99" class="w-full border border-sand rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-forest" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1">Cover Image URL (Optional)</label>
+              <input type="url" id="bookCoverUrl" placeholder="https://... (leave blank for editorial cover)" class="w-full border border-sand rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-forest" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1">Editorial Cover Theme</label>
+              <select id="bookTheme" class="w-full border border-sand rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-forest">
+                <option value="from-emerald-900 to-teal-950">Deep Forest Green</option>
+                <option value="from-amber-800 to-stone-900">Warm Terracotta & Espresso</option>
+                <option value="from-slate-800 to-indigo-950">Midnight Navy</option>
+                <option value="from-rose-900 to-stone-900">Burgundy Classic</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Book Synopsis *</label>
+            <textarea id="bookSynopsis" rows="2" required placeholder="Brief summary of the book..." class="w-full border border-sand rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-forest"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Book Content / Chapter 1 (For Built-in Reader)</label>
+            <textarea id="bookContent" rows="4" placeholder="Paste the full text, chapter excerpt, or download link notes for readers who unlock this book..." class="w-full border border-sand rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:border-forest"></textarea>
+          </div>
+
+          <div class="pt-2 flex justify-end gap-3">
+            <button type="button" onclick="closeModal('ownerPortalModal')" class="px-4 py-2 rounded-lg border border-sand text-sm font-medium text-ink hover:bg-stone-50">
+              Cancel
+            </button>
+            <button type="submit" class="px-6 py-2 rounded-lg bg-forest hover:bg-forestHover text-white text-sm font-semibold shadow-sm transition">
+              Publish Book to Shelf
+            </button>
+          </div>
+        </form>
+
+        <!-- TAB 2: PERMISSION & EMAIL INBOX -->
+        <div id="portalTab-inbox" class="hidden space-y-6">
+          <div>
+            <h4 class="text-sm font-bold text-ink mb-1">Upload Permission Requests</h4>
+            <p class="text-xs text-muted mb-3">External authors cannot publish directly. Review requests sent to your inbox and grant or decline permission.</p>
+            <div id="permissionRequestsList" class="space-y-3"></div>
+          </div>
+
+          <div class="border-t border-sand pt-5">
+            <h4 class="text-sm font-bold text-ink mb-1">Encrypted Owner Inbox Log (OTPs & Alerts)</h4>
+            <p class="text-xs text-muted mb-3">Private notifications routed to your encrypted owner email ID.</p>
+            <div id="ownerInboxMessagesList" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: MANAGE CATALOG -->
+        <div id="portalTab-catalog" class="hidden space-y-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs text-muted">Books currently live on your BookMart storefront.</p>
+            <button onclick="clearAllBooks()" class="text-xs text-red-600 hover:underline font-medium">Clear Entire Shelf</button>
+          </div>
+          <div id="ownerCatalogList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- TAB 4: ENCRYPTED VAULT SETTINGS -->
+        <div id="portalTab-security" class="hidden space-y-5">
+          <div class="bg-parchment border border-sand rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-forest">AES-GCM 256-Bit Owner Email Vault</span>
+              <span class="text-[11px] bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full font-semibold">Hidden from Public</span>
+            </div>
+            <div class="flex items-center justify-between bg-white border border-sand rounded-lg px-3.5 py-2.5">
+              <div>
+                <p class="text-[11px] text-muted">Encrypted Owner Email ID</p>
+                <p id="vaultEmailDisplay" class="font-mono text-sm font-semibold text-ink">••••••@••••.•••</p>
+              </div>
+              <button type="button" onclick="toggleRevealVaultEmail()" id="revealEmailBtn" class="text-xs font-semibold text-forest hover:underline">
+                Decrypt & View
+              </button>
+            </div>
+            <p class="text-[11px] text-muted">
+              Ciphertext stored locally: <span id="vaultCipherPreview" class="font-mono text-[10px] break-all text-stone-500"></span>
+            </p>
+          </div>
+
+          <form onsubmit="updateWeb3FormsKey(event)" class="space-y-3">
+            <label class="block text-xs font-semibold text-ink">Direct Email Relay Key (Web3Forms Access Key)</label>
+            <div class="flex gap-2">
+              <input type="text" id="settingsWeb3Key" placeholder="Enter Web3Forms Access Key for real email delivery" class="flex-1 border border-sand rounded-lg px-3.5 py-2 text-xs font-mono focus:outline-none focus:border-forest" />
+              <button type="submit" class="bg-ink text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-stone-800">
+                Save Key
+              </button>
+            </div>
+            <p class="text-[11px] text-muted">
+              When configured, every public "Request Upload" submission and every 6-digit Owner OTP is emailed straight to your decrypted email inbox.
+            </p>
+          </form>
+
+          <div class="border-t border-sand pt-4 flex items-center justify-between">
+            <span class="text-xs text-muted">Need to change your registered owner email ID?</span>
+            <button onclick="resetOwnerVault()" class="text-xs text-red-600 font-semibold hover:underline">Reset Owner Email Vault</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: PUBLIC REQUEST PERMISSION TO UPLOAD ==================== -->
+  <div id="permissionRequestModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full border border-sand shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-parchment border-b border-sand flex items-center justify-between">
+        <div>
+          <h3 class="font-serif text-lg font-bold text-ink">Request Upload Permission</h3>
+          <p class="text-xs text-muted">Submit your book details to the Owner's private email inbox for approval</p>
+        </div>
+        <button onclick="closeModal('permissionRequestModal')" class="text-stone-400 hover:text-ink">✕</button>
+      </div>
+
+      <form onsubmit="handlePublicPermissionSubmit(event)" class="p-6 space-y-4">
+        <div class="bg-stone-50 border border-sand rounded-lg p-3 text-xs text-muted flex items-start gap-2">
+          <svg class="w-4 h-4 text-forest shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span>Only the website owner can publish books. Your request will be dispatched directly to the owner's encrypted email inbox.</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Your Name *</label>
+            <input type="text" id="reqAuthorName" required placeholder="Author name" class="w-full border border-sand rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-forest" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Your Contact Email *</label>
+            <input type="email" id="reqAuthorEmail" required placeholder="author@example.com" class="w-full border border-sand rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-forest" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Proposed Book Title *</label>
+            <input type="text" id="reqBookTitle" required placeholder="Book title" class="w-full border border-sand rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-forest" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Genre *</label>
+            <select id="reqBookGenre" class="w-full border border-sand rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-forest">
+              <option value="Fiction">Fiction</option>
+              <option value="Technology">Technology</option>
+              <option value="Science">Science</option>
+              <option value="History">History</option>
+              <option value="Self-Growth">Self-Growth</option>
+              <option value="Literature">Literature</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Preferred Pricing</label>
+            <select id="reqPricingType" class="w-full border border-sand rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-forest">
+              <option value="wish">User's Wish (Free or Paid)</option>
+              <option value="free">Free ($0.00)</option>
+              <option value="paid">Fixed Price ($)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1">Suggested Price ($)</label>
+            <input type="number" id="reqSuggestedPrice" min="0" step="0.01" value="5.00" class="w-full border border-sand rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-forest" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-ink mb-1">Book Synopsis & Sample Excerpt *</label>
+          <textarea id="reqSynopsis" rows="3" required placeholder="Describe your book for the owner's review..." class="w-full border border-sand rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-forest"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('permissionRequestModal')" class="px-4 py-2 rounded-lg border border-sand text-xs font-medium text-ink">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-forest hover:bg-forestHover text-white text-xs font-semibold transition">
+            Send Permission Request to Owner
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: BOOK DETAILS & USER'S WISH PRICING ==================== -->
+  <div id="bookDetailModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full border border-sand shadow-2xl overflow-hidden" id="bookDetailContent"></div>
+  </div>
+
+  <!-- ==================== MODAL 5: BUILT-IN CLOUD READER ==================== -->
+  <div id="readerModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-parchment rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col border border-sand shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-white border-b border-sand flex items-center justify-between">
+        <div>
+          <span class="text-[10px] uppercase tracking-widest text-forest font-bold">BookMart Cloud Reader</span>
+          <h3 id="readerBookTitle" class="font-serif text-lg font-bold text-ink"></h3>
+        </div>
+        <button onclick="closeModal('readerModal')" class="text-stone-400 hover:text-ink text-lg">✕</button>
+      </div>
+      <div class="p-6 sm:p-8 overflow-y-auto font-serif text-base leading-relaxed text-ink whitespace-pre-line" id="readerBookBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE-OUT DRAWER: BAG & MY LIBRARY ==================== -->
+  <div id="sideDrawer" class="fixed inset-0 z-50 hidden">
+    <div onclick="closeDrawer()" class="absolute inset-0 bg-black/50 backdrop-blur-xs"></div>
+    <div class="absolute right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl flex flex-col">
+      <div class="px-6 py-4 bg-parchment border-b border-sand flex items-center justify-between">
+        <div class="flex gap-4">
+          <button onclick="switchDrawerTab('bag')" id="drawerTab-bag" class="font-serif text-lg font-bold text-ink border-b-2 border-forest pb-1">
+            Book Bag (<span id="drawerBagCount">0</span>)
+          </button>
+          <button onclick="switchDrawerTab('library')" id="drawerTab-library" class="font-serif text-lg font-bold text-muted border-b-2 border-transparent pb-1">
+            My Library (<span id="drawerLibCount">0</span>)
+          </button>
+        </div>
+        <button onclick="closeDrawer()" class="text-stone-400 hover:text-ink text-lg">✕</button>
+      </div>
+
+      <div id="drawerBody" class="flex-1 overflow-y-auto p-6"></div>
+      <div id="drawerFooter" class="p-6 border-t border-sand bg-parchment"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-ink text-white text-xs sm:text-sm px-4 py-3 rounded-xl shadow-xl border border-stone-700 flex items-center gap-2.5">
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toastMessage"></span>
+  </div>
+
+  <script>
+    // ==================== STATE & STORAGE KEYS ====================
+    const STORAGE_KEYS = {
+      BOOKS: 'bookmart_books_v1',
+      BAG: 'bookmart_bag_v1',
+      LIBRARY: 'bookmart_library_v1',
+      VAULT: 'bookmart_owner_vault_v1',
+      REQUESTS: 'bookmart_permission_requests_v1',
+      INBOX: 'bookmart_owner_inbox_v1'
+    };
+
+    // Start with an empty catalog so only the owner uploads books
+    let books = JSON.parse(localStorage.getItem(STORAGE_KEYS.BOOKS)) || [];
+    let bag = JSON.parse(localStorage.getItem(STORAGE_KEYS.BAG)) || [];
+    let library = JSON.parse(localStorage.getItem(STORAGE_KEYS.LIBRARY)) || [];
+    let permissionRequests = JSON.parse(localStorage.getItem(STORAGE_KEYS.REQUESTS)) || [];
+    let ownerInbox = JSON.parse(localStorage.getItem(STORAGE_KEYS.INBOX)) || [];
+
+    let currentPricingFilter = 'all';
+    let currentGenreFilter = 'all';
+    let currentSearchQuery = '';
+    let isOwnerAuthenticated = false;
+    let decryptedSessionEmail = null;
+    let isVaultEmailRevealed = false;
+    let pendingOtpCode = null;
+    let pendingTargetTab = 'upload';
+    let currentDrawerTab = 'bag';
+
+    // ==================== AES-GCM 256-BIT CRYPTO VAULT ====================
+    async function getCryptoKey() {
+      const rawSecret = 'BookMart-Owner-Vault-AES256-StaticSalt-2026';
+      const enc = new TextEncoder();
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw
